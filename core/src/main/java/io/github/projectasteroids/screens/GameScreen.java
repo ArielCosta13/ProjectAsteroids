@@ -27,6 +27,7 @@ public class GameScreen implements Screen {
     PooledEngine engine;
     public GameAssets assetsManager;
     private final Main game;
+    OrthographicCamera camera;
     /**
      *
      */
@@ -37,46 +38,13 @@ public class GameScreen implements Screen {
 
     @Override
     public void show() {
-
         engine = new PooledEngine();
         assetsManager = new GameAssets();
-        SpriteBatch batch = new SpriteBatch();
-        OrthographicCamera camera = new OrthographicCamera(800, 600);
-
-        RenderPipelineSystem renderingSystem = new RenderPipelineSystem(engine,batch, camera);
-        MovementSystem movementSystem = new MovementSystem();
-        PlayerInputSystem playerInputSystem = new PlayerInputSystem();
-
-        engine.addSystem(renderingSystem);
-        engine.addSystem(movementSystem);
-        engine.addSystem(playerInputSystem);
-
-        assetsManager.loadTexture("Heavy Weapons Starcruise.png", TextureConfig.hdSmooth());
-        image = new Texture("libgdx.png");
-        assetsManager.manager.finishLoading();
-        Entity bg = engine.createEntity();
-        bg.add(new TransformComponent());
-        //bg.add(new TextureComponent(new Texture("bg.png")));
-        RenderLayerComponent bgLayer = new RenderLayerComponent();
-        bgLayer.layer = RenderLayer.BACKGROUND;
-        bg.add(bgLayer);
-        engine.addEntity(bg);
-
-        Entity player = engine.createEntity();
-        TransformComponent pt = new TransformComponent();
-        MovementComponent move = new MovementComponent();
-        pt.position.set(100, 80);
-        pt.z = 0.5f;
-        pt.scale.set(1.0f, 1.0f);
-        player.add(pt);
-
-        // player.add(new TextureComponent(new Texture("Heavy Weapons Starcruise.png")));
-        player.add(new TextureComponent(assetsManager.getTexture("Heavy Weapons Starcruise.png")));
-        RenderLayerComponent pl = new RenderLayerComponent();
-        pl.layer = RenderLayer.ACTORS;
-        player.add(pl);
-        player.add(move);
-        engine.addEntity(player);
+        batch = new SpriteBatch();
+        camera = new OrthographicCamera(800, 600);
+        loadAssets();
+        addSystems();
+        addEntities();
     }
 
     /**
@@ -131,4 +99,37 @@ public class GameScreen implements Screen {
         batch.dispose();
         image.dispose();
     }
+
+    private void loadAssets(){
+        assetsManager.loadTexture("Heavy Weapons Starcruise.png", TextureConfig.hdSmooth());
+        image = new Texture("libgdx.png");
+        assetsManager.manager.finishLoading();
+    }
+    private void addSystems(){
+        RenderPipelineSystem renderingSystem = new RenderPipelineSystem(engine,batch, camera);
+        MovementSystem movementSystem = new MovementSystem();
+        PlayerInputSystem playerInputSystem = new PlayerInputSystem();
+
+        engine.addSystem(renderingSystem);
+        engine.addSystem(movementSystem);
+        engine.addSystem(playerInputSystem);
+    }
+
+    private void addEntities(){
+        Entity player = engine.createEntity();
+        TransformComponent pt = new TransformComponent();
+        MovementComponent move = new MovementComponent();
+        pt.position.set(100, 80);
+        pt.z = 0.5f;
+        pt.scale.set(1.0f, 1.0f);
+        player.add(pt);
+
+        player.add(new TextureComponent(assetsManager.getTexture("Heavy Weapons Starcruise.png")));
+        RenderLayerComponent pl = new RenderLayerComponent();
+        pl.layer = RenderLayer.ACTORS;
+        player.add(pl);
+        player.add(move);
+        engine.addEntity(player);
+    }
+
 }
