@@ -10,28 +10,58 @@ import io.github.projectasteroids.components.TextureComponent;
 import io.github.projectasteroids.components.TransformComponent;
 import io.github.projectasteroids.ecsutil.RenderLayer;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
 
-import java.util.*;
-
-public class RenderPipelineSystem extends EntitySystem {
+public final class RenderPipelineSystem extends EntitySystem {
 
     private static final ComponentMapper<TransformComponent> tm =
         ComponentMapper.getFor(TransformComponent.class);
+
     private static final ComponentMapper<TextureComponent> texm =
         ComponentMapper.getFor(TextureComponent.class);
+
     private static final ComponentMapper<RenderLayerComponent> lm =
         ComponentMapper.getFor(RenderLayerComponent.class);
+
+    private static final Comparator<Entity> Z_COMPARATOR =
+        (a, b) -> Float.compare(
+            tm.get(a).z,
+            tm.get(b).z
+        );
 
     private final SpriteBatch batch;
     private final OrthographicCamera camera;
 
-    private final ImmutableArray<Entity> entities;
+    private ImmutableArray<Entity> entities;
 
-    public RenderPipelineSystem(Engine engine, SpriteBatch batch, OrthographicCamera camera) {
+    private final EnumMap<RenderLayer, ArrayList<Entity>> layers =
+        new EnumMap<>(RenderLayer.class);
+
+    private final RenderLayer[] layerOrder =
+        RenderLayer.values();
+
+    public RenderPipelineSystem(
+        SpriteBatch batch,
+        OrthographicCamera camera) {
+
+        // Execute rendering after all transform systems.
+        super(700);
+
         this.batch = batch;
         this.camera = camera;
 
-        this.entities = engine.getEntitiesFor(
+        // Allocate each layer list once.
+        for (RenderLayer layer : layerOrder) {
+            layers.put(layer, new ArrayList<>(64));
+        }
+    }
+
+    @Override
+    public void addedToEngine(Engine engine) {
+
+        entities = engine.getEntitiesFor(
             Family.all(
                 TransformComponent.class,
                 TextureComponent.class,
@@ -41,38 +71,50 @@ public class RenderPipelineSystem extends EntitySystem {
     }
 
     @Override
+    public void removedFromEngine(Engine engine) {
+        entities = null;
+
+        for (RenderLayer layer : layerOrder) {
+            layers.get(layer).clear();
+        }
+    }
+
+    @Override
     public void update(float deltaTime) {
+
         camera.update();
         batch.setProjectionMatrix(camera.combined);
 
-        // Group entities by layer
-        Map<RenderLayer, List<Entity>> layers = new EnumMap<>(RenderLayer.class);
-        for (RenderLayer layer : RenderLayer.values()) {
-            layers.put(layer, new ArrayList<>());
+        // Reuse existing collections.
+        for (RenderLayer layer : layerOrder) {
+            layers.get(layer).clear();
         }
 
-        for (Entity e : entities) {
-            RenderLayerComponent r = lm.get(e);
-            if (r.visible) {
-                layers.get(r.layer).add(e);
+        // Group visible entities by rendering layer.
+        for (int i = 0; i < entities.size(); i++) {
+
+            Entity entity = entities.get(i);
+
+            RenderLayerComponent renderLayer = lm.get(entity);
+
+            if (!renderLayer.visible) {
+                continue;
             }
+
+            layers.get(renderLayer.layer).add(entity);
         }
 
         batch.begin();
 
-        // Render each layer in order
-        for (RenderLayer layer : RenderLayer.values()) {
-            List<Entity> list = layers.get(layer);
+        for (RenderLayer layer : layerOrder) {
 
-            // Sort by Z inside the layer
-            list.sort((a, b) -> Float.compare(
-                tm.get(a).z,
-                tm.get(b).z
-            ));
+            ArrayList<Entity> list = layers.get(layer);
 
-            // Render entities
-            for (Entity e : list) {
-                renderEntity(e);
+            // Sort by Z within each layer.
+            list.sort(Z_COMPARATOR);
+
+            for (int i = 0; i < list.size(); i++) {
+                renderEntity(list.get(i));
             }
         }
 
@@ -80,22 +122,42 @@ public class RenderPipelineSystem extends EntitySystem {
     }
 
     private void renderEntity(Entity entity) {
-        TransformComponent t = tm.get(entity);
-        TextureComponent tex = texm.get(entity);
 
-        if (tex.region == null) return;
+        TransformComponent transform = tm.get(entity);
+        TextureComponent texture = texm.get(entity);
+
+        if (texture.region == null) {
+            return;
+        }
+
+        float width = texture.region.getRegionWidth();
+        float height = texture.region.getRegionHeight();
+
+        // Sprite pivot, expressed relative to its bottom-left corner.
+        float originX = texture.centreX;
+        float originY = texture.centreY;
+
+        // Transform position represents the world-space pivot.
+        float drawX = transform.position.x - originX;
+        float drawY = transform.position.y - originY;
 
         batch.draw(
-            tex.region,
-            t.position.x,
-            t.position.y,
-            tex.centreX,
-            tex.centreY,
-            tex.region.getRegionWidth(),
-            tex.region.getRegionHeight(),
-            t.scale.x,
-            t.scale.y,
-            t.rotation
+            texture.region,
+
+            drawX,
+            drawY,
+
+            originX,
+            originY,
+
+            width,
+            height,
+
+            transform.scale.x,
+            transform.scale.y,
+
+            // World rotation in degrees.
+            transform.rotation
         );
     }
 }
